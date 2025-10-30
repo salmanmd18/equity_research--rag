@@ -1,0 +1,169 @@
+You got it. Here’s a Codex-ready **Super Prompt** for the **Equity Research RAG Tool**, with your reference repo baked in.
+
+---
+
+## 🧠 SUPER PROMPT — “Equity Research RAG Tool”
+
+You are an expert AI engineer. Build a **production-ready Equity / News Research RAG application** that lets an analyst paste 1–N news/article/SEC/URL links about a company (e.g. TSLA, NVDA), ingests and indexes them, and then ask structured questions (e.g. “What are the main growth risks?”, “Summarize Q3 delivery guidance”, “What did the CEO say about margins?”). The system must retrieve relevant chunks from the indexed articles and answer **with citations**.
+
+**Important:** use this project as architectural/style reference and improve on it:
+**[https://github.com/codebasics/langchain/tree/main/2_news_research_tool_project](https://github.com/codebasics/langchain/tree/main/2_news_research_tool_project)**
+
+Your goal is to create a **clean, modular repository** so it can be pushed to GitHub immediately and extended later.
+
+---
+
+### 1. Core requirements
+
+* **LLM/RAG stack**: Python 3.11, FastAPI (API) **and** Streamlit (simple UI), LangChain or LangGraph for orchestration, Chroma (default) for vector DB, OpenAI (configurable) as LLM. Make it easy to swap to local LLaMA/Qwen.
+* **Data ingestion**: accept:
+
+  * list of URLs
+  * raw pasted text
+  * optional uploaded PDF
+    Each document must be chunked (recursive text splitter) with metadata: `source`, `url`, `title`, `published_date`, `company`, `sector`.
+* **Retrieval**: Use similarity search **+ MMR** over Chroma with configurable `k` and `fetch_k`.
+* **Answering**: Final answer must:
+
+  1. directly answer the question,
+  2. show 2–4 source citations (title + URL),
+  3. mention when confidence is low or source is stale.
+* **Eval/observability**: add simple RAG evaluation module (can use Ragas-style pattern): given (question, context, answer), compute faithfulness / context utilization; log to a local SQLite/CSV.
+* **Cost/latency tracking**: wrap LLM calls to track token usage, latency, and model name; expose as `/metrics` endpoint.
+* **Config**: `.env` or `config.py` for API keys, model name, embedding model, vector DB path, chunk sizes.
+* **Security**: validate URLs, limit document size, strip scripts, timeouts on fetch.
+* **Docs**: README with setup + screenshots + API examples.
+
+---
+
+### 2. Repository layout
+
+Create this structure:
+
+```text
+equity-rag/
+  app/
+    main.py              # FastAPI app
+    api.py               # endpoints
+    deps.py              # DI, settings
+  ui/
+    streamlit_app.py     # simple front-end to try RAG
+  rag/
+    ingest.py            # fetch + clean + chunk
+    splitters.py         # recursive chunking config
+    embeddings.py        # create / load embeddings
+    vectorstore.py       # Chroma operations
+    chain.py             # RetrievalQA / custom RAG chain
+    prompts.py           # system / question / answer prompts
+    evaluators.py        # RAG eval (faithfulness, answer relevancy)
+  services/
+    fetcher.py           # URL/PDF fetch with timeouts
+    cleaners.py          # HTML → text, remove boilerplate
+    logger.py            # structured logging
+    metrics.py           # token + latency counters, /metrics
+  tests/
+    test_ingest.py
+    test_chain.py
+    test_api.py
+  .env.example
+  requirements.txt
+  README.md
+  Dockerfile
+  docker-compose.yml
+  .github/workflows/ci.yml
+  Makefile
+```
+
+---
+
+### 3. Functional flow
+
+1. **User paste URLs** → `/api/ingest`
+
+   * download, clean, split, embed, store in Chroma
+   * return number of chunks added and which sources
+2. **User ask question** → `/api/query`
+
+   * retrieve top-k docs
+   * run answer chain
+   * return: `answer`, `sources`, `retrieval_metadata`, `latency_ms`, `token_usage`
+3. **UI (Streamlit)** wraps these APIs so analyst can:
+
+   * enter ticker + URLs
+   * see indexed docs
+   * ask questions
+   * see sources side-by-side
+
+---
+
+### 4. Improvements over reference repo
+
+The reference repo is:
+**[https://github.com/codebasics/langchain/tree/main/2_news_research_tool_project](https://github.com/codebasics/langchain/tree/main/2_news_research_tool_project)**
+Do **all** of the following improvements:
+
+1. **Add FastAPI layer** (not just Streamlit) so this can be used headless.
+2. **Add model gateway**: create `rag/llm_gateway.py` that can route to OpenAI / Anthropic / local (just stubs for Anthropic/local), selected via config.
+3. **Add prompt versioning**: `rag/prompts.py` should expose versions like `ANSWER_PROMPT_V1`, `ANSWER_PROMPT_V2` and the API should accept a `prompt_version` param.
+4. **Add RAG eval**: after every query, append (question, retrieved_docs, answer, timestamp, model, prompt_version) to a local `data/eval_logs.csv`.
+5. **Add semantic cache**: before running LLM, check if (question, top_docs_hash) exists in local SQLite/Chroma collection `qa_cache`; if found, return cached answer.
+6. **Add basic cost/latency logging** in `services/metrics.py` and expose `/metrics` for Prometheus.
+7. **Add tests** for ingestion, querying, and prompt selection.
+
+---
+
+### 5. API spec
+
+* `POST /api/ingest`
+
+  * body: `{ "urls": ["..."], "texts": ["..."], "pdfs": [] , "ticker": "TSLA" }`
+  * resp: `{ "documents_added": 14, "sources": [...], "ticker": "TSLA" }`
+
+* `POST /api/query`
+
+  * body: `{ "question": "What are the main delivery headwinds for TSLA?", "ticker": "TSLA", "prompt_version": "v1" }`
+  * resp:
+
+    ```json
+    {
+      "answer": "...",
+      "sources": [
+        {"title": "...", "url": "...", "score": 0.83}
+      ],
+      "retrieval": {"k": 4, "vector_db": "chroma"},
+      "model": "gpt-4o-mini",
+      "prompt_version": "v1",
+      "latency_ms": 612,
+      "token_usage": {"prompt": 1234, "completion": 311, "total": 1545}
+    }
+    ```
+
+* `GET /healthz`
+
+* `GET /metrics`
+
+---
+
+### 6. Non-functional requirements
+
+* Must run locally with `docker-compose up`
+* Must run `pytest -q`
+* Must not hardcode secrets
+* Must handle at least **20 articles** in one ingestion without crashing
+* Must degrade gracefully if one URL fails to download
+* Must sanitize HTML and remove scripts
+
+---
+
+### 7. Acceptance criteria
+
+* I can ingest 5 URLs about TSLA and immediately ask “Summarize the key risks mentioned across these articles” and get a grounded answer **with citations**.
+* I can switch to `prompt_version=v2` and see a different answer style.
+* I can run a Streamlit UI to do the same without calling FastAPI manually.
+* I can open `/metrics` and see token/latency counters.
+* Code is modular enough to add Weaviate/Pinecone later.
+
+---
+
+That’s the **super prompt**.
+Next time you tell me “Block 1” or “give me block for ingestion” I’ll generate the smaller prompt for that part.
