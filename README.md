@@ -35,6 +35,7 @@ A user-friendly news research tool designed for effortless information retrieval
    ```
    OPENAI_API_KEY=your_api_key_here
    ```
+   The helper `config.get_openai_key()` loads this value (via `python-dotenv`) and logs a confirmation when the key is available.
 
 ## Usage
 
@@ -53,6 +54,22 @@ A user-friendly news research tool designed for effortless information retrieval
    - The app will query the vector store, run the RAG chain, and display the answer along with the source URLs it referenced.
 
 The stored embeddings let you reuse the knowledge base on future runs without re-ingesting the same URLs.
+
+### Example `.env`
+
+```
+OPENAI_API_KEY=sk-your-secret-key
+```
+
+### Example usage of the helper
+
+```python
+import config
+
+def some_function():
+    api_key = config.get_openai_key()
+    # Use api_key with OpenAI client, LangChain embeddings, etc.
+```
 
 ## Example Articles
 

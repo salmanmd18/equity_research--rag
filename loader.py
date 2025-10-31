@@ -2,21 +2,17 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Iterable, List
 
 import requests
 from bs4 import BeautifulSoup
-from dotenv import load_dotenv
 from langchain.docstore.document import Document
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import Chroma
 from langchain_openai import OpenAIEmbeddings
 
 import config
-
-load_dotenv()
 
 USER_AGENT = "equity-rag-basic/0.1"
 
@@ -62,11 +58,7 @@ def _get_splitter() -> RecursiveCharacterTextSplitter:
 
 
 def _get_embeddings() -> OpenAIEmbeddings:
-    api_key = os.getenv(config.OPENAI_API_KEY_ENV)
-    if not api_key:
-        raise EnvironmentError(
-            f"Missing OpenAI API key. Set {config.OPENAI_API_KEY_ENV} in your environment."
-        )
+    api_key = config.get_openai_key()
     return OpenAIEmbeddings(
         model=config.EMBEDDING_MODEL_NAME,
         openai_api_key=api_key,

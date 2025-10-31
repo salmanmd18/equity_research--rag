@@ -2,27 +2,19 @@
 
 from __future__ import annotations
 
-import os
 from typing import Dict, List, Tuple
 
-from dotenv import load_dotenv
 from langchain.chains import RetrievalQA
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_community.vectorstores import Chroma
 
 import config
 
-load_dotenv()
-
 LLM_MODEL_NAME = "gpt-3.5-turbo"
 
 
 def _get_embeddings() -> OpenAIEmbeddings:
-    api_key = os.getenv(config.OPENAI_API_KEY_ENV)
-    if not api_key:
-        raise EnvironmentError(
-            f"Missing OpenAI API key. Set {config.OPENAI_API_KEY_ENV} in your environment."
-        )
+    api_key = config.get_openai_key()
     return OpenAIEmbeddings(
         model=config.EMBEDDING_MODEL_NAME,
         openai_api_key=api_key,
@@ -45,10 +37,11 @@ def answer_question(query: str) -> Tuple[str, List[Dict[str, str]]]:
     vectorstore = _get_vectorstore()
     retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
 
+    api_key = config.get_openai_key()
     llm = ChatOpenAI(
         model_name=LLM_MODEL_NAME,
         temperature=0.2,
-        openai_api_key=os.getenv(config.OPENAI_API_KEY_ENV),
+        openai_api_key=api_key,
     )
 
     chain = RetrievalQA.from_chain_type(
